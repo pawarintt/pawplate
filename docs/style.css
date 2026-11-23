@@ -2270,7 +2270,7 @@ pre, textarea, .rich-editor {
   min-height: 0;
   width: auto;
   flex: 0 0 auto;
-  accent-color: var(--coffee);
+  accent-color: var(--accent);
 }
 
 .interesting-toggle span {
@@ -4294,9 +4294,10 @@ span.follow-up-dot {
 .prior-section {
   margin-bottom: 10px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--paper-strong);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-1), var(--highlight);
 }
 
 .prior-section h3 {
@@ -4323,29 +4324,72 @@ span.follow-up-dot {
   line-height: 1.4;
 }
 
-.prior-findings {
-  border-color: var(--rose-line);
-  background: var(--rose-light);
-}
-
-.prior-check {
-  border-color: var(--yellow-line);
-  background: #fffbe6;
-}
-
-.prior-changes {
-  border-color: var(--sky-line);
-  background: var(--sky);
-}
+/* Design system: sections are white cards; colour stays in the headings. */
+.prior-findings h3 { color: var(--ink-rose); }
+.prior-check h3 { color: var(--ink-yellow); }
+.prior-changes h3 { color: var(--ink-sky); }
 
 .prior-finding {
   font-weight: var(--weight-semibold);
+}
+
+button.prior-add {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  margin: -2px 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  line-height: 1.4;
+  cursor: pointer;
+  transform: none;
+}
+
+button.prior-add:hover,
+button.prior-add:focus-visible {
+  background: color-mix(in srgb, var(--accent-soft) 55%, white);
+  filter: none;
+  transform: none;
+}
+
+.prior-add-hint {
+  flex: none;
+  color: var(--accent-ink);
+  font-size: .74rem;
+  font-weight: var(--weight-semibold);
+  opacity: 0;
+}
+
+button.prior-add:hover .prior-add-hint,
+button.prior-add:focus-visible .prior-add-hint {
+  opacity: 1;
+}
+
+/* Brief "Added" confirmation on what was just clicked. */
+.prior-just-added .prior-add-hint,
+.prior-just-added.prior-add-hint {
+  opacity: 1;
+}
+.prior-original .prior-key.prior-just-added {
+  background: var(--tint-sage);
+}
+
+.prior-result .prior-original .prior-key {
   cursor: pointer;
 }
 
-.prior-finding:hover {
-  color: var(--rose-ink);
-  text-decoration: underline;
+.prior-result .prior-original .prior-key:hover {
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .prior-date {
@@ -4372,7 +4416,7 @@ span.follow-up-dot {
 .prior-legend mark {
   padding: 0 4px;
   border-radius: var(--radius-xs);
-  background: var(--rose);
+  background: var(--tint-rose);
   color: var(--ink);
 }
 
@@ -4384,13 +4428,13 @@ span.follow-up-dot {
 .prior-original .prior-key {
   padding: 1px 2px;
   border-radius: var(--radius-xs);
-  background: var(--rose);
+  background: var(--tint-rose);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .prior-normal {
-  color: #b3a3a0;
+  color: color-mix(in srgb, var(--muted) 70%, white);
 }
 
 .prior-removed {
@@ -4403,7 +4447,7 @@ span.follow-up-dot {
 }
 
 @keyframes prior-flash {
-  0%, 40% { box-shadow: 0 0 0 3px var(--coffee); }
+  0%, 40% { box-shadow: 0 0 0 3px var(--accent); }
   100% { box-shadow: 0 0 0 3px transparent; }
 }
 
@@ -4449,7 +4493,7 @@ span.follow-up-dot {
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  accent-color: var(--coffee);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -4457,7 +4501,8 @@ span.follow-up-dot {
   cursor: default;
 }
 
-.prior-finding-row.reviewed .prior-finding {
+.prior-finding-row.reviewed .prior-finding,
+.prior-finding-row.reviewed button.prior-add {
   color: var(--muted);
   font-weight: 400;
 }

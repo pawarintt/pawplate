@@ -43,9 +43,9 @@ import {
   TEMPLATE_ORDER_SETTINGS_KEY,
   TIPTAP_BUNDLE_URL,
   TRACKED_FEATURES
-} from "./constants.js?v=20261121-glass-motion";
-import { collectDom } from "./dom.js?v=20261121-glass-motion";
-import { createInitialState } from "./state.js?v=20261121-glass-motion";
+} from "./constants.js?v=20261123-prior-add";
+import { collectDom } from "./dom.js?v=20261123-prior-add";
+import { createInitialState } from "./state.js?v=20261123-prior-add";
 import {
   copyText,
   debounce,
@@ -56,11 +56,11 @@ import {
   isHtml,
   plainText,
   reportHtml
-} from "./utils.js?v=20261121-glass-motion";
-import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261121-glass-motion";
-import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261121-glass-motion";
-import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261121-glass-motion";
-import { impressionText, suggestReportNames } from "./report-name.js?v=20261121-glass-motion";
+} from "./utils.js?v=20261123-prior-add";
+import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261123-prior-add";
+import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261123-prior-add";
+import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261123-prior-add";
+import { impressionText, suggestReportNames } from "./report-name.js?v=20261123-prior-add";
 import {
   PRIOR_KEY_PREFIX,
   PRIOR_PROMPT,
@@ -72,7 +72,7 @@ import {
   priorOriginalHtml,
   priorSettingsValue,
   priorSummaryHtml
-} from "./prior-report.js?v=20261121-glass-motion";
+} from "./prior-report.js?v=20261123-prior-add";
 import {
   createReportIndex,
   getIndexedReport,
@@ -82,7 +82,7 @@ import {
   searchReports,
   stripHtml,
   upsertReport
-} from "./report-search.js?v=20261121-glass-motion";
+} from "./report-search.js?v=20261123-prior-add";
 const PROOFING_PATTERNS = [
   { pattern: /\bteh\b/gi, label: "teh", suggestion: "the" },
   { pattern: /\badn\b/gi, label: "adn", suggestion: "and" },
@@ -4926,6 +4926,39 @@ async function highlightPrior(rawText) {
   }
 }
 
+// Adds a line at the report cursor. Before the report has been clicked the
+// cursor sits at the very top, so it goes to the end instead.
+function addPriorTextToReport(text) {
+  const value = String(text || "").trim();
+  if (!value) return;
+  const editor = els.reportTextEditor;
+  const tiptap = editor.__pawplateEditor;
+  if (tiptap) {
+    const chain = tiptap.chain();
+    (tiptap.state.selection.from <= 1 ? chain.focus("end") : chain.focus())
+      .insertContent(`<p>${escapeHtml(value)}</p>`)
+      .run();
+    updateProofing(editor, { fallback: false });
+  } else {
+    editor.focus();
+    document.execCommand("insertText", false, `${value}\n`);
+    updateProofing(editor);
+  }
+  scheduleReportAutosave();
+}
+
+// The clicked finding says "Added" for a moment instead of a toast, so
+// adding several in a row does not stack toasts over the panel.
+function markPriorAdded(node) {
+  node.classList.add("prior-just-added");
+  const hint = node.querySelector(".prior-add-hint");
+  if (hint) hint.textContent = "✓ Added";
+  window.setTimeout(() => {
+    node.classList.remove("prior-just-added");
+    if (hint) hint.textContent = "+ Add";
+  }, 1400);
+}
+
 function jumpToPriorSentences(numbers) {
   const nodes = numbers
     .map(n => els.priorOriginal.querySelector(`[data-prior-sentence="${n}"]`))
@@ -7516,8 +7549,24 @@ els.priorResult?.addEventListener("click", event => {
     highlightPrior(state.prior.text);
     return;
   }
-  const finding = event.target.closest("[data-prior-jump]");
-  if (finding) jumpToPriorSentences(finding.dataset.priorJump.split(",").map(Number).filter(Boolean));
+  // Click a key finding, or a pink sentence in the original, to add it to
+  // the report at the cursor.
+  const finding = event.target.closest("[data-prior-add]");
+  if (finding && state.prior?.result) {
+    const item = state.prior.result.keyFindings[Number(finding.dataset.priorAdd)];
+    if (!item) return;
+    addPriorTextToReport(item.finding);
+    markPriorAdded(finding);
+    jumpToPriorSentences(finding.dataset.priorJump.split(",").map(Number).filter(Boolean));
+    trackFeature("prior.add.finding");
+    return;
+  }
+  const sentence = event.target.closest(".prior-key[data-prior-sentence]");
+  if (sentence) {
+    addPriorTextToReport(sentence.textContent.replace(/\[removed\]/g, "").replace(/\s+/g, " ").trim());
+    markPriorAdded(sentence);
+    trackFeature("prior.add.sentence");
+  }
 });
 els.templateModalityRadios?.addEventListener("click", event => {
   const button = event.target.closest("[data-choice-value]");

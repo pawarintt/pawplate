@@ -2,7 +2,7 @@
 // pastes a prior report from PACS; identifiers are removed here, in the
 // browser, before anything is sent. GPT only picks sentence numbers for the
 // highlighted original, so the original wording is never rewritten.
-import { escapeHtml } from "./utils.js?v=20261121-glass-motion";
+import { escapeHtml } from "./utils.js?v=20261123-prior-add";
 
 export const PRIOR_KEY_PREFIX = "prior:";
 export const PRIOR_TEXT_LIMIT = 24000;
@@ -234,7 +234,9 @@ export function priorSummaryHtml(result, { reviewed = [], readOnly = false } = {
     ${total
       ? `<ul class="prior-finding-list">${result.keyFindings.map((item, index) => `<li class="prior-finding-row${done.has(index) ? " reviewed" : ""}">
           <input type="checkbox" class="prior-review-check" data-prior-review="${index}" ${done.has(index) ? "checked" : ""} ${readOnly ? "disabled" : ""} aria-label="Reviewed: ${escapeHtml(item.finding)}">
-          <span class="prior-finding" data-prior-jump="${item.sentences.join(",")}" title="Show in the prior">${escapeHtml(item.finding)}${item.date ? ` <span class="prior-date">${escapeHtml(item.date)}</span>` : ""}</span>
+          ${readOnly
+            ? `<span class="prior-finding">${escapeHtml(item.finding)}${item.date ? ` <span class="prior-date">${escapeHtml(item.date)}</span>` : ""}</span>`
+            : `<button type="button" class="prior-finding prior-add" data-prior-add="${index}" data-prior-jump="${item.sentences.join(",")}" title="Add to report"><span>${escapeHtml(item.finding)}${item.date ? ` <span class="prior-date">${escapeHtml(item.date)}</span>` : ""}</span><span class="prior-add-hint" aria-hidden="true">+ Add</span></button>`}
         </li>`).join("")}</ul>`
       : '<p class="prior-none">No positive findings. The prior reads as normal.</p>'}
   </section>`);
