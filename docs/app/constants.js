@@ -31,7 +31,8 @@ export const REFERENCE_ROUTES = {
   templates: "templates",
   snippets: "snippets",
   "old-reports": "old-reports",
-  prior: "prior"
+  prior: "prior",
+  refine: "refine"
 };
 export const ROUTE_REFERENCES = Object.fromEntries(Object.entries(REFERENCE_ROUTES).map(([tab, route]) => [route, tab]));
 
@@ -84,6 +85,11 @@ export const TRACKED_FEATURES = new Set([
   "reference.templates",
   "reference.snippets",
   "reference.old_reports",
+  "reference.refine",
+  "refine.compare",
+  "refine.accept",
+  "refine.accept_all",
+  "refine.skip",
   "template.new",
   "template.save.created",
   "template.save.updated",

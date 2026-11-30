@@ -1263,7 +1263,7 @@ input[type="radio"] {
 
 .reference-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   padding: 8px;
   border-bottom: 1px solid var(--line);
@@ -4780,7 +4780,7 @@ button:hover {
 }
 .reference-tabs {
   margin: 8px;
-  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  grid-template-columns: repeat(5, minmax(max-content, 1fr));
 }
 
 .mode-tabs > a:is(#builderModeBtn, #writerModeBtn, #worklogModeBtn, #interestingModeBtn, #guidelineModeBtn),
@@ -4812,6 +4812,8 @@ button:hover {
 #interestingModeBtn { --tab-tint: var(--tint-rose); --tab-ink: var(--ink-rose); }
 #guidelineModeBtn { --tab-tint: var(--tint-lavender); --tab-ink: var(--ink-lavender); }
 .reference-tabs button { --tab-ink: var(--muted); }
+/* Five tabs share the narrow pane, so they sit a little tighter. */
+.reference-tabs button { padding-inline: 6px; }
 .reference-tabs button.active { --tab-tint: var(--accent-soft); --tab-ink: var(--accent-ink); }
 
 /* Filter chips: clear pills; the chosen one is a pink glass pill. */
@@ -5414,4 +5416,146 @@ button.summary-card {
   border-color: #e3708f;
   background: #e3708f;
   box-shadow: 0 0 6px rgba(227, 112, 143, .6);
+}
+
+/* --- Refine tab (Report Writer): pasted refined report as a diff ---------- */
+
+.refine-reference {
+  grid-template-rows: auto minmax(0, 1fr);
+  border-bottom: 0;
+}
+
+.refine-reference .pane-head .quiet-button {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: .8rem;
+}
+
+.refine-status-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.refine-status-row .prior-status {
+  flex: 1;
+  min-width: 0;
+}
+
+#refineAcceptAllBtn {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 12px;
+  color: var(--ink-mint);
+  font-size: .78rem;
+  font-weight: var(--weight-semibold);
+}
+
+.refine-result {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px 14px;
+}
+
+.refine-result.hidden {
+  display: none;
+}
+
+.refine-done {
+  color: var(--ink-mint);
+  font-weight: var(--weight-semibold);
+}
+
+.refine-list {
+  display: grid;
+  gap: 8px;
+}
+
+.refine-card {
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-1), var(--highlight);
+}
+
+.refine-card:hover {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint-yellow) 80%, var(--ink-yellow)), var(--shadow-1);
+}
+
+.refine-card-head {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.refine-diff {
+  font-size: .86rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.refine-row + .refine-row {
+  margin-top: 3px;
+}
+
+.refine-diff del,
+.refine-diff ins {
+  padding: 0 1px;
+  border-radius: var(--radius-xs);
+  text-decoration-thickness: 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.refine-diff del {
+  background: color-mix(in srgb, var(--tint-rose) 70%, white);
+  color: var(--ink-rose);
+  text-decoration-line: line-through;
+}
+
+.refine-diff ins {
+  background: color-mix(in srgb, var(--tint-mint) 70%, white);
+  color: var(--ink-mint);
+  text-decoration: none;
+}
+
+.refine-context {
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: .76rem;
+  font-style: italic;
+}
+
+.refine-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.refine-actions button {
+  min-height: 28px;
+  padding: 2px 14px;
+  font-size: .8rem;
+}
+
+.refine-actions [data-refine-accept] {
+  border-color: var(--hairline);
+  background: var(--surface-control);
+  color: var(--ink-mint);
+  box-shadow: var(--shadow-1);
+  font-weight: var(--weight-semibold);
+}
+
+::highlight(pawplate-refine) {
+  background-color: color-mix(in srgb, var(--tint-yellow) 45%, transparent);
+}
+
+::highlight(pawplate-refine-focus) {
+  background-color: var(--tint-yellow);
 }

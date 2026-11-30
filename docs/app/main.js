@@ -43,9 +43,9 @@ import {
   TEMPLATE_ORDER_SETTINGS_KEY,
   TIPTAP_BUNDLE_URL,
   TRACKED_FEATURES
-} from "./constants.js?v=20261123-prior-add";
-import { collectDom } from "./dom.js?v=20261123-prior-add";
-import { createInitialState } from "./state.js?v=20261123-prior-add";
+} from "./constants.js?v=20261201-refine-diff";
+import { collectDom } from "./dom.js?v=20261201-refine-diff";
+import { createInitialState } from "./state.js?v=20261201-refine-diff";
 import {
   copyText,
   debounce,
@@ -56,11 +56,11 @@ import {
   isHtml,
   plainText,
   reportHtml
-} from "./utils.js?v=20261123-prior-add";
-import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261123-prior-add";
-import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261123-prior-add";
-import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261123-prior-add";
-import { impressionText, suggestReportNames } from "./report-name.js?v=20261123-prior-add";
+} from "./utils.js?v=20261201-refine-diff";
+import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261201-refine-diff";
+import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261201-refine-diff";
+import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261201-refine-diff";
+import { impressionText, suggestReportNames } from "./report-name.js?v=20261201-refine-diff";
 import {
   PRIOR_KEY_PREFIX,
   PRIOR_PROMPT,
@@ -72,7 +72,8 @@ import {
   priorOriginalHtml,
   priorSettingsValue,
   priorSummaryHtml
-} from "./prior-report.js?v=20261123-prior-add";
+} from "./prior-report.js?v=20261201-refine-diff";
+import { changeLabel, changeRowsHtml, editorLines, lineRange, refineChanges, refinedLines } from "./report-refine.js?v=20261201-refine-diff";
 import {
   createReportIndex,
   getIndexedReport,
@@ -82,7 +83,7 @@ import {
   searchReports,
   stripHtml,
   upsertReport
-} from "./report-search.js?v=20261123-prior-add";
+} from "./report-search.js?v=20261201-refine-diff";
 const PROOFING_PATTERNS = [
   { pattern: /\bteh\b/gi, label: "teh", suggestion: "the" },
   { pattern: /\badn\b/gi, label: "adn", suggestion: "and" },
@@ -360,6 +361,7 @@ function showReferenceTab(tab, options = {}) {
   else closeWriterOldReport();
   if (tab === "snippets") renderSnippetGenerator();
   if (tab === "prior") renderPrior();
+  if (tab === "refine") renderRefine();
   if (options.updateRoute !== false && state.mode === "writer") updateRoute("writer", tab);
 }
 
@@ -1522,7 +1524,10 @@ async function initTiptapEditors() {
           onUpdate: () => {
             scheduleEditorProofing(element);
             updateShorthandPalette(element);
-            if (element === els.reportTextEditor) scheduleReportAutosave();
+            if (element === els.reportTextEditor) {
+              scheduleReportAutosave();
+              scheduleRefineRender();
+            }
           },
           onFocus: () => clearProofingFallback(element),
           onBlur: () => {
@@ -1839,6 +1844,7 @@ function logout(message = "") {
   resetGuidelineDraft();
   resetReportDraft();
   setPrior(null, { autosave: false });
+  clearRefine();
   state.priorSaved.clear();
   setReportAutosaveStatus();
   els.loginPasswordInput.value = "";
@@ -4947,6 +4953,204 @@ function addPriorTextToReport(text) {
   scheduleReportAutosave();
 }
 
+// Refine (Report Writer "Refine" tab): a refined version of the report is
+// pasted (e.g. from a Claude chat) and each changed stretch of lines is shown
+// as a red/green diff to accept or skip. The changes are worked out again from
+// the live report after every edit, so an accepted change simply drops out.
+// The pasted text lives in memory only and is cleared with the report.
+function clearRefine() {
+  state.refine = null;
+  state.refineEditing = false;
+  state.refineSkipped.clear();
+  state.refineAccepted = 0;
+  state.refineUndoDoc = null;
+  if (els.refineInput) els.refineInput.value = "";
+  renderRefine();
+}
+
+function startRefine(raw) {
+  const lines = refinedLines(raw);
+  if (!lines.length) {
+    showToast("Nothing to compare", "Paste the refined report first.", "info");
+    return false;
+  }
+  state.refine = { lines };
+  state.refineEditing = false;
+  state.refineSkipped.clear();
+  state.refineAccepted = 0;
+  state.refineUndoDoc = null;
+  renderRefine();
+  els.refineResult.scrollTop = 0;
+  trackFeature("refine.compare");
+  return true;
+}
+
+let refineRenderTimer = 0;
+function scheduleRefineRender() {
+  if (!state.refine) return;
+  window.clearTimeout(refineRenderTimer);
+  refineRenderTimer = window.setTimeout(renderRefine, 180);
+}
+
+function currentRefineChanges() {
+  if (!state.refine) return [];
+  return refineChanges(editorLines(els.reportTextEditor), state.refine.lines)
+    .filter(change => !state.refineSkipped.has(change.key));
+}
+
+function refineUndoAvailable() {
+  const tiptap = els.reportTextEditor.__pawplateEditor;
+  return Boolean(tiptap && state.refineUndoDoc && tiptap.state.doc === state.refineUndoDoc);
+}
+
+function renderRefine() {
+  if (!els.refineResult) return;
+  const pasting = !state.refine || state.refineEditing;
+  els.refinePasteForm.classList.toggle("hidden", !pasting);
+  els.refineResult.classList.toggle("hidden", pasting);
+  els.editRefineBtn.classList.toggle("hidden", !state.refine);
+  els.editRefineBtn.textContent = state.refineEditing ? "Back" : "Paste again";
+  els.clearRefineBtn.classList.toggle("hidden", !state.refine);
+  const changes = pasting ? [] : currentRefineChanges();
+  state.refineChanges = changes;
+  els.refineTabDot.classList.toggle("hidden", !changes.length);
+  els.refineAcceptAllBtn.classList.toggle("hidden", changes.length < 2);
+  setRefineHighlights(changes);
+  if (pasting) return;
+  const skipped = state.refineSkipped.size;
+  const undo = refineUndoAvailable() ? `<button type="button" class="quiet-button" data-refine-undo>Undo</button>` : "";
+  const skippedNote = skipped ? `<span>${skipped} skipped</span> <button type="button" class="quiet-button" data-refine-unskip>Show skipped</button>` : "";
+  els.refineStatus.innerHTML = changes.length
+    ? `<span>${changes.length} change${changes.length === 1 ? "" : "s"} to review${state.refineAccepted ? ` · ${state.refineAccepted} accepted` : ""}</span>${undo}${skippedNote}`
+    : `<span class="refine-done">✓ ${state.refineAccepted ? "All changes reviewed." : "Your report already matches the refined version."}</span>${undo}${skippedNote}`;
+  els.refineList.innerHTML = changes.map((change, index) => `
+    <article class="refine-card" data-refine-index="${index}">
+      <div class="refine-card-head">${escapeHtml(changeLabel(change))}</div>
+      <div class="refine-diff report-document">${changeRowsHtml(change)}</div>
+      <div class="refine-actions">
+        <button type="button" class="primary-button" data-refine-accept="${index}">Accept</button>
+        <button type="button" class="quiet-button" data-refine-skip="${index}">Skip</button>
+      </div>
+    </article>`).join("");
+}
+
+// The lines a change would replace are tinted in the report; the change
+// under the pointer gets a stronger tint.
+function changeRanges(change) {
+  const ranges = change.rows.filter(row => row.oldLine).map(row => lineRange(row.oldLine));
+  if (!ranges.length && change.before) ranges.push(lineRange(change.before));
+  return ranges;
+}
+
+function setRefineHighlights(changes, focusIndex = -1) {
+  if (!window.CSS?.highlights) return;
+  try {
+    const all = changes.flatMap(change => change.rows.filter(row => row.oldLine).map(row => lineRange(row.oldLine)));
+    if (all.length) CSS.highlights.set("pawplate-refine", new Highlight(...all));
+    else CSS.highlights.delete("pawplate-refine");
+    const focus = changes[focusIndex] ? changeRanges(changes[focusIndex]) : [];
+    if (focus.length) CSS.highlights.set("pawplate-refine-focus", new Highlight(...focus));
+    else CSS.highlights.delete("pawplate-refine-focus");
+  } catch (error) {
+    console.warn("Refine highlights failed.", error);
+  }
+}
+
+function focusRefineChange(index, { scroll = false } = {}) {
+  const changes = state.refineChanges || [];
+  setRefineHighlights(changes, index);
+  if (!scroll || !changes[index]) return;
+  const range = changeRanges(changes[index])[0];
+  const node = range?.startContainer?.parentElement;
+  if (!node) return;
+  const box = range.getBoundingClientRect();
+  if (box.top < 80 || box.bottom > window.innerHeight - 40) node.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+// Writes one change into the report. Edited lines keep their formatting
+// (the new text takes the style of the line's first letter); added lines are
+// new paragraphs after the line above them.
+function applyRefineChange(change) {
+  const editor = els.reportTextEditor;
+  const tiptap = editor.__pawplateEditor;
+  if (tiptap) {
+    const view = tiptap.view;
+    const schema = tiptap.schema;
+    const doc = tiptap.state.doc;
+    const textBounds = line => {
+      const last = line.nodes[line.nodes.length - 1];
+      return { from: view.posAtDOM(line.nodes[0], 0), to: view.posAtDOM(last, last.nodeValue.length) };
+    };
+    const blockBounds = line => {
+      const $pos = doc.resolve(view.posAtDOM(line.nodes[0], 0));
+      return { from: $pos.before(), to: $pos.after() };
+    };
+    const ops = [];
+    let insertAt = change.before ? (change.before.wholeBlock ? blockBounds(change.before).to : textBounds(change.before).to) : 0;
+    change.rows.forEach(row => {
+      if (row.oldLine) {
+        const text = textBounds(row.oldLine);
+        const block = row.oldLine.wholeBlock ? blockBounds(row.oldLine) : text;
+        if (row.newText !== null) ops.push({ type: "replace", from: text.from, to: text.to, text: row.newText });
+        else ops.push({ type: "delete", from: block.from, to: block.to });
+        insertAt = block.to;
+      } else {
+        ops.push({ type: "insert", at: insertAt, text: row.newText });
+      }
+    });
+    tiptap.chain().command(({ tr }) => {
+      ops.forEach(op => {
+        if (op.type === "replace") tr.insertText(op.text, tr.mapping.map(op.from, -1), tr.mapping.map(op.to, 1));
+        else if (op.type === "delete") tr.delete(tr.mapping.map(op.from, 1), tr.mapping.map(op.to, -1));
+        else tr.insert(tr.mapping.map(op.at, 1), schema.nodes.paragraph.create(null, op.text ? schema.text(op.text) : null));
+      });
+      return true;
+    }).run();
+    state.refineUndoDoc = tiptap.state.doc;
+  } else {
+    let anchor = change.before ? change.before.block : null;
+    change.rows.forEach(row => {
+      if (row.oldLine) {
+        if (row.newText !== null) {
+          row.oldLine.nodes.forEach((node, index) => { node.nodeValue = index ? "" : row.newText; });
+        } else if (row.oldLine.wholeBlock) {
+          row.oldLine.block.remove();
+        } else {
+          row.oldLine.nodes.forEach(node => { node.nodeValue = ""; });
+        }
+        anchor = row.oldLine.block;
+      } else {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = row.newText;
+        if (anchor && anchor !== editor && anchor.isConnected) anchor.after(paragraph);
+        else editor.prepend(paragraph);
+        anchor = paragraph;
+      }
+    });
+    updateProofing(editor);
+    scheduleReportAutosave();
+  }
+  state.refineAccepted += 1;
+}
+
+function acceptRefineChange(index) {
+  const change = (state.refineChanges || [])[index];
+  if (!change) return;
+  applyRefineChange(change);
+  trackFeature("refine.accept");
+  renderRefine();
+}
+
+function acceptAllRefineChanges() {
+  for (let guard = 0; guard < 300; guard += 1) {
+    const change = currentRefineChanges()[0];
+    if (!change) break;
+    applyRefineChange(change);
+  }
+  trackFeature("refine.accept_all");
+  renderRefine();
+}
+
 // The clicked finding says "Added" for a moment instead of a toast, so
 // adding several in a row does not stack toasts over the panel.
 function markPriorAdded(node) {
@@ -6115,6 +6319,7 @@ function blankReport() {
   state.suppressReportAutosave = true;
   resetReportDraft();
   setPrior(null, { autosave: false });
+  clearRefine();
   state.selectedTemplate = null;
   els.reportTitleInput.value = "";
   els.reportModalityInput.value = "";
@@ -6454,6 +6659,7 @@ async function saveFullReport() {
   }
   // The next report is another case, so it starts without this prior.
   setPrior(null, { autosave: false });
+  clearRefine();
   showMode("builder");
   return true;
 }
@@ -7417,6 +7623,7 @@ async function openSavedReport(id) {
   els.reportInterestingInput.checked = Boolean(report.isInteresting);
   setEditorHtml(els.reportTextEditor, report.report || "");
   setPrior(null, { autosave: false });
+  clearRefine();
   state.suppressReportAutosave = false;
   scheduleReportAutosave(100);
   showMode("writer");
@@ -7500,7 +7707,7 @@ document.querySelectorAll("[data-reference-tab]").forEach(button => {
   button.addEventListener("click", () => {
     const tab = button.dataset.referenceTab;
     showReferenceTab(tab);
-    trackFeature({ templates: "reference.templates", snippets: "reference.snippets", "old-reports": "reference.old_reports", prior: "reference.prior" }[tab]);
+    trackFeature({ templates: "reference.templates", snippets: "reference.snippets", "old-reports": "reference.old_reports", prior: "reference.prior", refine: "reference.refine" }[tab]);
   });
 });
 els.referenceDrawerBtn?.addEventListener("click", () => {
@@ -7508,6 +7715,87 @@ els.referenceDrawerBtn?.addEventListener("click", () => {
   if (state.referenceDrawerOpen) showReferenceTab(state.referenceTab, { updateRoute: false });
 });
 els.drawerBackdrop?.addEventListener("click", () => setReferenceDrawer(false));
+els.refinePasteForm?.addEventListener("submit", event => {
+  event.preventDefault();
+  startRefine(els.refineInput.value);
+});
+// Pasting is enough: the changes show straight away.
+els.refineInput?.addEventListener("paste", () => {
+  window.setTimeout(() => {
+    if (els.refineInput.value.trim()) startRefine(els.refineInput.value);
+  }, 0);
+});
+els.editRefineBtn?.addEventListener("click", () => {
+  if (!state.refine) return;
+  state.refineEditing = !state.refineEditing;
+  if (state.refineEditing) els.refineInput.value = state.refine.lines.join("\n");
+  renderRefine();
+  if (state.refineEditing) {
+    els.refineInput.focus();
+    els.refineInput.select();
+  }
+});
+els.clearRefineBtn?.addEventListener("click", () => {
+  clearRefine();
+  els.refineInput.focus();
+});
+els.refineAcceptAllBtn?.addEventListener("click", acceptAllRefineChanges);
+els.refineResult?.addEventListener("click", event => {
+  const accept = event.target.closest("[data-refine-accept]");
+  if (accept) {
+    acceptRefineChange(Number(accept.dataset.refineAccept));
+    return;
+  }
+  const skip = event.target.closest("[data-refine-skip]");
+  if (skip) {
+    const change = (state.refineChanges || [])[Number(skip.dataset.refineSkip)];
+    if (change) state.refineSkipped.add(change.key);
+    trackFeature("refine.skip");
+    renderRefine();
+    return;
+  }
+  if (event.target.closest("[data-refine-unskip]")) {
+    state.refineSkipped.clear();
+    renderRefine();
+    return;
+  }
+  if (event.target.closest("[data-refine-undo]")) {
+    els.reportTextEditor.__pawplateEditor?.commands.undo();
+    state.refineUndoDoc = null;
+    state.refineAccepted = Math.max(0, state.refineAccepted - 1);
+    renderRefine();
+    return;
+  }
+  const card = event.target.closest("[data-refine-index]");
+  if (card) focusRefineChange(Number(card.dataset.refineIndex), { scroll: true });
+});
+els.refineResult?.addEventListener("pointerover", event => {
+  const card = event.target.closest("[data-refine-index]");
+  if (card) focusRefineChange(Number(card.dataset.refineIndex));
+});
+els.refineResult?.addEventListener("pointerleave", () => focusRefineChange(-1));
+els.reportTextEditor?.addEventListener("input", scheduleRefineRender);
+// Clicking a tinted line in the report brings its change into view.
+els.reportTextEditor?.addEventListener("click", () => {
+  if (!state.refine || state.referenceTab !== "refine") return;
+  const selection = window.getSelection();
+  if (!selection?.anchorNode) return;
+  const index = (state.refineChanges || []).findIndex(change => changeRanges(change).some(range => {
+    try {
+      return range.isPointInRange(selection.anchorNode, selection.anchorOffset);
+    } catch {
+      return false;
+    }
+  }));
+  if (index < 0) return;
+  const card = els.refineList.querySelector(`[data-refine-index="${index}"]`);
+  if (!card) return;
+  card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  card.classList.remove("prior-flash");
+  void card.offsetWidth;
+  card.classList.add("prior-flash");
+  focusRefineChange(index);
+});
 els.priorPasteForm?.addEventListener("submit", event => {
   event.preventDefault();
   highlightPrior(els.priorInput.value);

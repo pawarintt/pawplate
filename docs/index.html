@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PawPlate</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261123-prior-add">
+  <link rel="stylesheet" href="style.css?v=20261201-refine-diff">
 </head>
 <body>
   <section id="loginView" class="login-view hidden">
@@ -293,6 +293,7 @@
           <button type="button" data-reference-tab="snippets">Snippets</button>
           <button type="button" data-reference-tab="old-reports">Ref</button>
           <button type="button" data-reference-tab="prior">Prior<span id="priorTabDot" class="note-dot hidden" aria-label="Prior report attached"></span></button>
+          <button type="button" data-reference-tab="refine">Refine<span id="refineTabDot" class="note-dot hidden" aria-label="Suggested edits waiting"></span></button>
         </div>
         <div class="writer-reference reference-panel active" data-reference-panel="templates">
           <div class="pane-head">
@@ -371,6 +372,29 @@
               <h3>Prior report <span class="prior-legend"><mark>key</mark> <span class="prior-normal">normal</span> <span>· click pink to add</span></span></h3>
               <div id="priorOriginal" class="prior-original report-document"></div>
             </section>
+          </div>
+        </div>
+        <div class="writer-reference refine-reference reference-panel" data-reference-panel="refine">
+          <div class="pane-head">
+            <h2>Refine Report</h2>
+            <div class="inline-actions">
+              <button id="editRefineBtn" class="quiet-button hidden" type="button">Paste again</button>
+              <button id="clearRefineBtn" class="quiet-button hidden" type="button">Clear</button>
+            </div>
+          </div>
+          <form id="refinePasteForm" class="prior-paste">
+            <textarea id="refineInput" spellcheck="false" placeholder="Paste the refined report here, e.g. from a Claude chat. You can paste the whole answer; the report block is picked out." aria-label="Refined report text"></textarea>
+            <div class="prior-paste-actions">
+              <span class="prior-privacy">Shows what changed against your report. Nothing changes until you accept.</span>
+              <button id="compareRefineBtn" class="primary-button" type="submit">Show changes</button>
+            </div>
+          </form>
+          <div id="refineResult" class="refine-result hidden">
+            <div class="refine-status-row">
+              <div id="refineStatus" class="prior-status" aria-live="polite"></div>
+              <button id="refineAcceptAllBtn" class="quiet-button hidden" type="button">Accept all</button>
+            </div>
+            <div id="refineList" class="refine-list"></div>
           </div>
         </div>
       </aside>
@@ -528,7 +552,7 @@
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
   <script src="config.js"></script>
   <script src="vendor/typo-1.3.2.js"></script>
-  <script type="module" src="app/main.js?v=20261123-prior-add"></script>
-  <script type="module" src="app/glass-motion.js?v=20261123-prior-add"></script>
+  <script type="module" src="app/main.js?v=20261201-refine-diff"></script>
+  <script type="module" src="app/glass-motion.js?v=20261201-refine-diff"></script>
 </body>
 </html>
