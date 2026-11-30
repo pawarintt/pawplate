@@ -144,10 +144,13 @@ export function createInitialState(snippetDefaults) {
     priorRequest: 0,
     priorSaved: new Map(),
     // Refine tab (report-refine.js): the pasted refined report, in memory
-    // only. refineSkipped holds keys of changes skipped; refineAccepted counts.
+    // only. refineSkipped holds keys of changes kept as yours, refineResolved
+    // of changes settled with an edit, refineDrafts open edit boxes (key -> text); refineAccepted counts.
     refine: null,
     refineEditing: false,
     refineSkipped: new Set(),
+    refineResolved: new Set(),
+    refineDrafts: new Map(),
     refineAccepted: 0,
     refineUndoDoc: null,
     tiptapReady: false,

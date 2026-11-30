@@ -3,7 +3,7 @@
 // of lines is shown as a red/green diff to accept or skip. Nothing changes
 // until a change is accepted. The pasted text stays in memory only: it is
 // never saved, sent anywhere or cached.
-import { escapeHtml } from "./utils.js?v=20261201-refine-diff";
+import { escapeHtml } from "./utils.js?v=20261201-refine-edit";
 
 // --- Report lines, mapped back to the editor's text nodes ------------------
 
@@ -119,7 +119,7 @@ function similarity(left, right) {
 // Inside one changed stretch, an old line and a new line that share most of
 // their words are one edited line (shown as a word diff); the rest are
 // removed or added lines. Rows keep the new version's order.
-function pairRows(oldLines, newLines) {
+export function pairRows(oldLines, newLines) {
   const rows = [];
   let oldIndex = 0;
   newLines.forEach(newText => {
@@ -144,6 +144,12 @@ function pairRows(oldLines, newLines) {
   return rows;
 }
 
+// Identifies a change by its text, so a change kept or resolved stays hidden
+// while the report is edited elsewhere.
+export function refineKey(oldTexts, newTexts) {
+  return JSON.stringify([oldTexts.map(norm), newTexts.map(norm)]);
+}
+
 // Changes between the report as it is now and the pasted version, as
 // { key, rows, before } where before is the unchanged line just above (or
 // null at the top). Recomputed after every edit, so accepted changes drop out.
@@ -166,7 +172,7 @@ export function refineChanges(lines, targetLines) {
     else current.newLines.push(targetLines[op.b]);
   });
   return changes.map(change => ({
-    key: JSON.stringify([change.oldLines.map(line => norm(line.text)), change.newLines.map(norm)]),
+    key: refineKey(change.oldLines.map(line => line.text), change.newLines),
     before: change.before,
     rows: pairRows(change.oldLines, change.newLines)
   }));
@@ -215,28 +221,40 @@ export function wordDiff(before, after) {
   return runs;
 }
 
-function runsHtml(runs) {
+// Word runs for one side: on "mine" removed words are marked, on
+// "refined" added words are.
+function sideRunsHtml(runs, side) {
   return runs.map(run => {
     const text = escapeHtml(run.text);
-    if (run.type === "del") return `<del>${text}</del>`;
-    if (run.type === "ins") return `<ins>${text}</ins>`;
-    return text;
+    if (run.type === "same") return text;
+    if (side === "mine" && run.type === "del") return `<del>${text}</del>`;
+    if (side === "refined" && run.type === "ins") return `<ins>${text}</ins>`;
+    return "";
   }).join("");
 }
 
-export function changeRowsHtml(change) {
-  const rows = change.rows.map(row => {
-    if (row.oldLine && row.newText !== null) {
-      return `<div class="refine-row refine-row-edit">${runsHtml(wordDiff(row.oldLine.text, row.newText))}</div>`;
-    }
-    if (row.oldLine) return `<div class="refine-row refine-row-del"><del>${escapeHtml(row.oldLine.text)}</del></div>`;
-    return `<div class="refine-row refine-row-ins"><ins>${escapeHtml(row.newText)}</ins></div>`;
-  }).join("");
-  const onlyAdded = change.rows.every(row => !row.oldLine);
-  const context = onlyAdded
-    ? `<div class="refine-context">${change.before ? `after “${escapeHtml(shorten(change.before.text))}”` : "at the top"}</div>`
-    : "";
-  return context + rows;
+// Git-conflict style: the change's lines in your report, then the refined
+// lines, one per row. Edited lines keep their changed words marked.
+export function changeSidesHtml(change) {
+  const mine = [];
+  const refined = [];
+  change.rows.forEach(row => {
+    const runs = row.oldLine && row.newText !== null ? wordDiff(row.oldLine.text, row.newText) : null;
+    if (row.oldLine) mine.push(`<div class="refine-line">${runs ? sideRunsHtml(runs, "mine") : escapeHtml(row.oldLine.text)}</div>`);
+    if (row.newText !== null) refined.push(`<div class="refine-line">${runs ? sideRunsHtml(runs, "refined") : escapeHtml(row.newText)}</div>`);
+  });
+  const where = mine.length
+    ? ""
+    : `<div class="refine-context">Goes ${change.before ? `after “${escapeHtml(shorten(change.before.text))}”` : "at the top"}</div>`;
+  return `${where}
+    <div class="refine-side refine-mine">
+      <div class="refine-side-label">Yours</div>
+      ${mine.join("") || `<div class="refine-line refine-empty">nothing here</div>`}
+    </div>
+    <div class="refine-side refine-refined">
+      <div class="refine-side-label">Refined</div>
+      ${refined.join("") || `<div class="refine-line refine-empty">line removed</div>`}
+    </div>`;
 }
 
 function shorten(text) {

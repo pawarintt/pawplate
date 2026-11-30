@@ -43,9 +43,9 @@ import {
   TEMPLATE_ORDER_SETTINGS_KEY,
   TIPTAP_BUNDLE_URL,
   TRACKED_FEATURES
-} from "./constants.js?v=20261201-refine-diff";
-import { collectDom } from "./dom.js?v=20261201-refine-diff";
-import { createInitialState } from "./state.js?v=20261201-refine-diff";
+} from "./constants.js?v=20261201-refine-edit";
+import { collectDom } from "./dom.js?v=20261201-refine-edit";
+import { createInitialState } from "./state.js?v=20261201-refine-edit";
 import {
   copyText,
   debounce,
@@ -56,11 +56,11 @@ import {
   isHtml,
   plainText,
   reportHtml
-} from "./utils.js?v=20261201-refine-diff";
-import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261201-refine-diff";
-import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261201-refine-diff";
-import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261201-refine-diff";
-import { impressionText, suggestReportNames } from "./report-name.js?v=20261201-refine-diff";
+} from "./utils.js?v=20261201-refine-edit";
+import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261201-refine-edit";
+import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261201-refine-edit";
+import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261201-refine-edit";
+import { impressionText, suggestReportNames } from "./report-name.js?v=20261201-refine-edit";
 import {
   PRIOR_KEY_PREFIX,
   PRIOR_PROMPT,
@@ -72,8 +72,8 @@ import {
   priorOriginalHtml,
   priorSettingsValue,
   priorSummaryHtml
-} from "./prior-report.js?v=20261201-refine-diff";
-import { changeLabel, changeRowsHtml, editorLines, lineRange, refineChanges, refinedLines } from "./report-refine.js?v=20261201-refine-diff";
+} from "./prior-report.js?v=20261201-refine-edit";
+import { changeLabel, changeSidesHtml, editorLines, lineRange, pairRows, refineChanges, refineKey, refinedLines } from "./report-refine.js?v=20261201-refine-edit";
 import {
   createReportIndex,
   getIndexedReport,
@@ -83,7 +83,7 @@ import {
   searchReports,
   stripHtml,
   upsertReport
-} from "./report-search.js?v=20261201-refine-diff";
+} from "./report-search.js?v=20261201-refine-edit";
 const PROOFING_PATTERNS = [
   { pattern: /\bteh\b/gi, label: "teh", suggestion: "the" },
   { pattern: /\badn\b/gi, label: "adn", suggestion: "and" },
@@ -4962,6 +4962,8 @@ function clearRefine() {
   state.refine = null;
   state.refineEditing = false;
   state.refineSkipped.clear();
+  state.refineResolved.clear();
+  state.refineDrafts.clear();
   state.refineAccepted = 0;
   state.refineUndoDoc = null;
   if (els.refineInput) els.refineInput.value = "";
@@ -4977,6 +4979,8 @@ function startRefine(raw) {
   state.refine = { lines };
   state.refineEditing = false;
   state.refineSkipped.clear();
+  state.refineResolved.clear();
+  state.refineDrafts.clear();
   state.refineAccepted = 0;
   state.refineUndoDoc = null;
   renderRefine();
@@ -4995,7 +4999,7 @@ function scheduleRefineRender() {
 function currentRefineChanges() {
   if (!state.refine) return [];
   return refineChanges(editorLines(els.reportTextEditor), state.refine.lines)
-    .filter(change => !state.refineSkipped.has(change.key));
+    .filter(change => !state.refineSkipped.has(change.key) && !state.refineResolved.has(change.key));
 }
 
 function refineUndoAvailable() {
@@ -5019,19 +5023,38 @@ function renderRefine() {
   if (pasting) return;
   const skipped = state.refineSkipped.size;
   const undo = refineUndoAvailable() ? `<button type="button" class="quiet-button" data-refine-undo>Undo</button>` : "";
-  const skippedNote = skipped ? `<span>${skipped} skipped</span> <button type="button" class="quiet-button" data-refine-unskip>Show skipped</button>` : "";
+  const skippedNote = skipped ? `<span>${skipped} kept as yours</span> <button type="button" class="quiet-button" data-refine-unskip>Show again</button>` : "";
   els.refineStatus.innerHTML = changes.length
-    ? `<span>${changes.length} change${changes.length === 1 ? "" : "s"} to review${state.refineAccepted ? ` · ${state.refineAccepted} accepted` : ""}</span>${undo}${skippedNote}`
+    ? `<span>${changes.length} change${changes.length === 1 ? "" : "s"} to review${state.refineAccepted ? ` · ${state.refineAccepted} done` : ""}</span>${undo}${skippedNote}`
     : `<span class="refine-done">✓ ${state.refineAccepted ? "All changes reviewed." : "Your report already matches the refined version."}</span>${undo}${skippedNote}`;
-  els.refineList.innerHTML = changes.map((change, index) => `
-    <article class="refine-card" data-refine-index="${index}">
+  els.refineList.innerHTML = changes.map((change, index) => {
+    const draft = state.refineDrafts.get(change.key);
+    const editing = draft !== undefined;
+    const actions = editing
+      ? `<textarea class="refine-edit" data-refine-draft="${index}" rows="2" spellcheck="true" lang="en-US" aria-label="Edit this change">${escapeHtml(draft)}</textarea>
+        <div class="refine-actions">
+          <button type="button" class="quiet-button refine-use" data-refine-apply="${index}">Apply</button>
+          <button type="button" class="quiet-button" data-refine-start-mine="${index}" title="Start the edit from your own lines">From yours</button>
+          <button type="button" class="quiet-button" data-refine-cancel="${index}">Cancel</button>
+        </div>`
+      : `<div class="refine-actions">
+          <button type="button" class="quiet-button refine-use" data-refine-accept="${index}">Use refined</button>
+          <button type="button" class="quiet-button" data-refine-skip="${index}">Keep mine</button>
+          <button type="button" class="quiet-button" data-refine-edit="${index}">Edit</button>
+        </div>`;
+    return `
+    <article class="refine-card${editing ? " editing" : ""}" data-refine-index="${index}">
       <div class="refine-card-head">${escapeHtml(changeLabel(change))}</div>
-      <div class="refine-diff report-document">${changeRowsHtml(change)}</div>
-      <div class="refine-actions">
-        <button type="button" class="primary-button" data-refine-accept="${index}">Accept</button>
-        <button type="button" class="quiet-button" data-refine-skip="${index}">Skip</button>
-      </div>
-    </article>`).join("");
+      <div class="refine-diff report-document">${changeSidesHtml(change)}</div>
+      ${actions}
+    </article>`;
+  }).join("");
+  els.refineList.querySelectorAll(".refine-edit").forEach(fitRefineEdit);
+}
+
+function fitRefineEdit(box) {
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight + 2}px`;
 }
 
 // The lines a change would replace are tinted in the report; the change
@@ -5070,7 +5093,11 @@ function focusRefineChange(index, { scroll = false } = {}) {
 // Writes one change into the report. Edited lines keep their formatting
 // (the new text takes the style of the line's first letter); added lines are
 // new paragraphs after the line above them.
-function applyRefineChange(change) {
+function applyRefineChange(change, editedLines = null) {
+  if (editedLines) {
+    const oldLines = change.rows.filter(row => row.oldLine).map(row => row.oldLine);
+    change = { ...change, rows: pairRows(oldLines, editedLines) };
+  }
   const editor = els.reportTextEditor;
   const tiptap = editor.__pawplateEditor;
   if (tiptap) {
@@ -5138,6 +5165,21 @@ function acceptRefineChange(index) {
   if (!change) return;
   applyRefineChange(change);
   trackFeature("refine.accept");
+  renderRefine();
+}
+
+// Writes the edited text in place of the change's lines. When it differs
+// from the refined text, the leftover difference is settled, not shown again.
+function applyRefineEdit(index) {
+  const change = (state.refineChanges || [])[index];
+  if (!change) return;
+  const draft = state.refineDrafts.get(change.key) || "";
+  const edited = draft.replace(/\r/g, "").split("\n").map(line => line.replace(/\s+$/, "")).filter(line => line.trim());
+  const refined = change.rows.filter(row => row.newText !== null).map(row => row.newText);
+  state.refineDrafts.delete(change.key);
+  state.refineResolved.add(refineKey(edited, refined));
+  applyRefineChange(change, edited);
+  trackFeature("refine.edit");
   renderRefine();
 }
 
@@ -7746,6 +7788,36 @@ els.refineResult?.addEventListener("click", event => {
     acceptRefineChange(Number(accept.dataset.refineAccept));
     return;
   }
+  const edit = event.target.closest("[data-refine-edit], [data-refine-start-mine]");
+  if (edit) {
+    const index = Number(edit.dataset.refineEdit ?? edit.dataset.refineStartMine);
+    const change = (state.refineChanges || [])[index];
+    if (!change) return;
+    const fromMine = edit.dataset.refineStartMine !== undefined;
+    const lines = change.rows
+      .filter(row => (fromMine ? row.oldLine : row.newText !== null))
+      .map(row => (fromMine ? row.oldLine.text : row.newText));
+    state.refineDrafts.set(change.key, lines.join("\n"));
+    renderRefine();
+    const box = els.refineList.querySelector(`[data-refine-draft="${index}"]`);
+    if (box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+    return;
+  }
+  const apply = event.target.closest("[data-refine-apply]");
+  if (apply) {
+    applyRefineEdit(Number(apply.dataset.refineApply));
+    return;
+  }
+  const cancel = event.target.closest("[data-refine-cancel]");
+  if (cancel) {
+    const change = (state.refineChanges || [])[Number(cancel.dataset.refineCancel)];
+    if (change) state.refineDrafts.delete(change.key);
+    renderRefine();
+    return;
+  }
   const skip = event.target.closest("[data-refine-skip]");
   if (skip) {
     const change = (state.refineChanges || [])[Number(skip.dataset.refineSkip)];
@@ -7768,6 +7840,14 @@ els.refineResult?.addEventListener("click", event => {
   }
   const card = event.target.closest("[data-refine-index]");
   if (card) focusRefineChange(Number(card.dataset.refineIndex), { scroll: true });
+});
+// Edit boxes keep their text across re-renders (the report changing).
+els.refineResult?.addEventListener("input", event => {
+  const box = event.target.closest("[data-refine-draft]");
+  if (!box) return;
+  const change = (state.refineChanges || [])[Number(box.dataset.refineDraft)];
+  if (change) state.refineDrafts.set(change.key, box.value);
+  fitRefineEdit(box);
 });
 els.refineResult?.addEventListener("pointerover", event => {
   const card = event.target.closest("[data-refine-index]");

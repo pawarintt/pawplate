@@ -90,6 +90,7 @@ export const TRACKED_FEATURES = new Set([
   "refine.accept",
   "refine.accept_all",
   "refine.skip",
+  "refine.edit",
   "template.new",
   "template.save.created",
   "template.save.updated",

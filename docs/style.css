@@ -5496,12 +5496,62 @@ button.summary-card {
 .refine-diff {
   font-size: .86rem;
   line-height: 1.5;
-  white-space: pre-wrap;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.refine-row + .refine-row {
-  margin-top: 3px;
+.refine-side {
+  display: grid;
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+
+.refine-side + .refine-side {
+  margin-top: 4px;
+}
+
+.refine-side-label {
+  padding: 2px 8px;
+  font-size: .68rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.refine-line {
+  position: relative;
+  padding: 2px 8px 2px 22px;
+  white-space: pre-wrap;
+}
+
+.refine-mine { background: color-mix(in srgb, var(--tint-rose) 24%, white); }
+.refine-mine .refine-side-label { color: var(--ink-rose); background: color-mix(in srgb, var(--tint-rose) 48%, white); }
+.refine-line::before { position: absolute; left: 8px; font-weight: var(--weight-bold); }
+.refine-mine .refine-line::before { content: "−"; color: var(--ink-rose); }
+
+.refine-refined { background: color-mix(in srgb, var(--tint-mint) 24%, white); }
+.refine-refined .refine-side-label { color: var(--ink-mint); background: color-mix(in srgb, var(--tint-mint) 48%, white); }
+.refine-refined .refine-line::before { content: "+"; color: var(--ink-mint); }
+
+.refine-line.refine-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+.refine-line.refine-empty::before { content: ""; }
+
+.refine-edit {
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  font-size: .86rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.refine-card.editing {
+  box-shadow: 0 0 0 1px var(--focus), var(--shadow-1);
 }
 
 .refine-diff del,
@@ -5514,13 +5564,13 @@ button.summary-card {
 }
 
 .refine-diff del {
-  background: color-mix(in srgb, var(--tint-rose) 70%, white);
+  background: var(--tint-rose);
   color: var(--ink-rose);
-  text-decoration-line: line-through;
+  text-decoration: none;
 }
 
 .refine-diff ins {
-  background: color-mix(in srgb, var(--tint-mint) 70%, white);
+  background: var(--tint-mint);
   color: var(--ink-mint);
   text-decoration: none;
 }
@@ -5544,7 +5594,7 @@ button.summary-card {
   font-size: .8rem;
 }
 
-.refine-actions [data-refine-accept] {
+.refine-actions .refine-use {
   border-color: var(--hairline);
   background: var(--surface-control);
   color: var(--ink-mint);
