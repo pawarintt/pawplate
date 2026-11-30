@@ -43,9 +43,9 @@ import {
   TEMPLATE_ORDER_SETTINGS_KEY,
   TIPTAP_BUNDLE_URL,
   TRACKED_FEATURES
-} from "./constants.js?v=20261201-refine-edit";
-import { collectDom } from "./dom.js?v=20261201-refine-edit";
-import { createInitialState } from "./state.js?v=20261201-refine-edit";
+} from "./constants.js?v=20261201-refine-lines";
+import { collectDom } from "./dom.js?v=20261201-refine-lines";
+import { createInitialState } from "./state.js?v=20261201-refine-lines";
 import {
   copyText,
   debounce,
@@ -56,11 +56,11 @@ import {
   isHtml,
   plainText,
   reportHtml
-} from "./utils.js?v=20261201-refine-edit";
-import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261201-refine-edit";
-import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261201-refine-edit";
-import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261201-refine-edit";
-import { impressionText, suggestReportNames } from "./report-name.js?v=20261201-refine-edit";
+} from "./utils.js?v=20261201-refine-lines";
+import { createPawletImageNode, docAssets, docFromTextAndImages, docText, isValidDoc, pawletImageNodeAttrs } from "./pawlet-doc.js?v=20261201-refine-lines";
+import { markTerms as markPawletTerms, searchPawletNotes, searchTerms } from "./pawlet-search.js?v=20261201-refine-lines";
+import { combineTemplateHtml, sectionLabel } from "./template-combine.js?v=20261201-refine-lines";
+import { impressionText, suggestReportNames } from "./report-name.js?v=20261201-refine-lines";
 import {
   PRIOR_KEY_PREFIX,
   PRIOR_PROMPT,
@@ -72,8 +72,8 @@ import {
   priorOriginalHtml,
   priorSettingsValue,
   priorSummaryHtml
-} from "./prior-report.js?v=20261201-refine-edit";
-import { changeLabel, changeSidesHtml, editorLines, lineRange, pairRows, refineChanges, refineKey, refinedLines } from "./report-refine.js?v=20261201-refine-edit";
+} from "./prior-report.js?v=20261201-refine-lines";
+import { changeLabel, changeSidesHtml, editorLines, lineRange, pairRows, refineChanges, refineKey, refinedLines } from "./report-refine.js?v=20261201-refine-lines";
 import {
   createReportIndex,
   getIndexedReport,
@@ -83,7 +83,7 @@ import {
   searchReports,
   stripHtml,
   upsertReport
-} from "./report-search.js?v=20261201-refine-edit";
+} from "./report-search.js?v=20261201-refine-lines";
 const PROOFING_PATTERNS = [
   { pattern: /\bteh\b/gi, label: "teh", suggestion: "the" },
   { pattern: /\badn\b/gi, label: "adn", suggestion: "and" },
@@ -5177,7 +5177,11 @@ function applyRefineEdit(index) {
   const edited = draft.replace(/\r/g, "").split("\n").map(line => line.replace(/\s+$/, "")).filter(line => line.trim());
   const refined = change.rows.filter(row => row.newText !== null).map(row => row.newText);
   state.refineDrafts.delete(change.key);
-  state.refineResolved.add(refineKey(edited, refined));
+  // The edited lines will differ from the refined ones line by line; those
+  // differences are settled so they do not come back as new changes.
+  pairRows(edited.map(text => ({ text })), refined).forEach(row => {
+    state.refineResolved.add(refineKey(row.oldLine ? [row.oldLine.text] : [], row.newText !== null ? [row.newText] : []));
+  });
   applyRefineChange(change, edited);
   trackFeature("refine.edit");
   renderRefine();

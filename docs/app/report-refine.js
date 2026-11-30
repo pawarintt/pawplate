@@ -3,7 +3,7 @@
 // of lines is shown as a red/green diff to accept or skip. Nothing changes
 // until a change is accepted. The pasted text stays in memory only: it is
 // never saved, sent anywhere or cached.
-import { escapeHtml } from "./utils.js?v=20261201-refine-edit";
+import { escapeHtml } from "./utils.js?v=20261201-refine-lines";
 
 // --- Report lines, mapped back to the editor's text nodes ------------------
 
@@ -171,11 +171,20 @@ export function refineChanges(lines, targetLines) {
     if (op.type === "del") current.oldLines.push(lines[op.a]);
     else current.newLines.push(targetLines[op.b]);
   });
-  return changes.map(change => ({
-    key: refineKey(change.oldLines.map(line => line.text), change.newLines),
-    before: change.before,
-    rows: pairRows(change.oldLines, change.newLines)
-  }));
+  // One change per line: an edited line, an added line or a removed line.
+  // An added line goes after the line above it in the report.
+  return changes.flatMap(change => {
+    let before = change.before;
+    return pairRows(change.oldLines, change.newLines).map(row => {
+      const single = {
+        key: refineKey(row.oldLine ? [row.oldLine.text] : [], row.newText !== null ? [row.newText] : []),
+        before,
+        rows: [row]
+      };
+      if (row.oldLine) before = row.oldLine;
+      return single;
+    });
+  });
 }
 
 // --- Word diff for display -----------------------------------------------------
@@ -263,12 +272,9 @@ function shorten(text) {
 }
 
 export function changeLabel(change) {
-  const edited = change.rows.filter(row => row.oldLine && row.newText !== null).length;
-  const removed = change.rows.filter(row => row.oldLine && row.newText === null).length;
-  const added = change.rows.filter(row => !row.oldLine).length;
-  return [
-    edited ? `${edited} edited` : "",
-    added ? `${added} added` : "",
-    removed ? `${removed} removed` : ""
-  ].filter(Boolean).join(" · ");
+  const row = change.rows[0];
+  if (!row) return "";
+  if (!row.oldLine) return "Added line";
+  if (row.newText === null) return "Removed line";
+  return "Edited line";
 }
